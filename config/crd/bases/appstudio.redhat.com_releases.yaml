@@ -390,6 +390,10 @@ spec:
                           pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                           type: string
                       type: object
+                    safeToRetry:
+                      description: SafeToRetry indicates whether this managed pipeline
+                        attempt is safe to retry
+                      type: boolean
                     startTime:
                       description: StartTime is the time when the managed pipeline
                         attempt started
