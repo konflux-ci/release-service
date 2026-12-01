@@ -5,9 +5,8 @@ End-to-end tests for the [Release Service](https://github.com/konflux-ci/release
 ## Quick Start
 
 ```bash
-# Set required tokens
-export QUAY_TOKEN='{"auths":{"quay.io":{"auth":"..."}}}'
-export RELEASE_CATALOG_TA_QUAY_TOKEN='{"auths":{"quay.io":{"auth":"..."}}}'
+# Set required token
+export QUAY_AUTH_TOKEN='{"auths":{"quay.io":{"auth":"..."}}}'
 
 # Run all e2e tests (from project root)
 make test-e2e
@@ -27,8 +26,7 @@ make test-e2e
 
 | Variable | Format | Description |
 |----------|--------|-------------|
-| `QUAY_TOKEN` | `dockerconfigjson` | Quay.io auth for image push/pull |
-| `RELEASE_CATALOG_TA_QUAY_TOKEN` | `dockerconfigjson` | Quay auth for trusted artifacts |
+| `QUAY_AUTH_TOKEN` | `dockerconfigjson` | Quay.io auth (image push/pull, trusted artifacts, etc.) |
 
 **Token Format Example:**
 

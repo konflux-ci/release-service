@@ -34,7 +34,6 @@ var (
 
 // ManagednamespaceSecret contains the secrets required for the managed namespace.
 var ManagednamespaceSecret = []corev1.ObjectReference{
-	{Name: constants.RedhatAppstudioUserSecret},
 	{Name: constants.ReleaseCatalogTAQuaySecret},
 }
 

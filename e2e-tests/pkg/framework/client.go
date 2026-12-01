@@ -128,22 +128,6 @@ func (c *KubeClient) CreateServiceAccount(name, namespace string, secrets []core
 	return sa, nil
 }
 
-// LinkSecretToServiceAccount links a secret to a service account.
-func (c *KubeClient) LinkSecretToServiceAccount(namespace, secretName, serviceAccountName string, addImagePullSecret bool) error {
-	sa := &corev1.ServiceAccount{}
-	err := c.kubeClient.Get(context.Background(), client.ObjectKey{Namespace: namespace, Name: serviceAccountName}, sa)
-	if err != nil {
-		return err
-	}
-
-	sa.Secrets = append(sa.Secrets, corev1.ObjectReference{Name: secretName})
-	if addImagePullSecret {
-		sa.ImagePullSecrets = append(sa.ImagePullSecrets, corev1.LocalObjectReference{Name: secretName})
-	}
-
-	return c.kubeClient.Update(context.Background(), sa)
-}
-
 // CreateRole creates a role.
 func (c *KubeClient) CreateRole(name, namespace string, rules map[string][]string) (*rbacv1.Role, error) {
 	role := &rbacv1.Role{

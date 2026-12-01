@@ -162,11 +162,11 @@ func setupFinalPipelineFinalizerSuite() {
 	}
 
 	// Single tenant secret and SA in dev namespace
-	sourceAuthJson := utils.GetEnv("QUAY_TOKEN", "")
-	gomega.Expect(sourceAuthJson).ToNot(gomega.BeEmpty(), "QUAY_TOKEN env var is required (dockerconfigjson format)")
+	quayAuthToken := utils.GetEnv("QUAY_AUTH_TOKEN", "")
+	gomega.Expect(quayAuthToken).ToNot(gomega.BeEmpty(), "QUAY_AUTH_TOKEN env var is required (dockerconfigjson format)")
 	_, err = fw.AsKubeAdmin.CommonController.GetSecret(devNamespace, tenantPullSecretName)
 	if errors.IsNotFound(err) {
-		_, err = fw.AsKubeAdmin.CommonController.CreateRegistryAuthSecret(tenantPullSecretName, devNamespace, sourceAuthJson)
+		_, err = fw.AsKubeAdmin.CommonController.CreateRegistryAuthSecret(tenantPullSecretName, devNamespace, quayAuthToken)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "failed to create secret %s: %v", tenantPullSecretName, err)
 	}
 	gomega.Expect(err).ToNot(gomega.HaveOccurred())

@@ -25,6 +25,10 @@ spec:
     - name: konflux-test-infra-secret
       description: The name of secret where testing infrastructures credentials are stored.
       type: string
+    - name: e2e-quay-auth-secret
+      description: The name of the secret containing the dockerconfigjson auth used by the e2e tests.
+      type: string
+      default: release-service-e2e-quay-token
     - name: replicas
       description: 'The number of replicas for the cluster nodes.'
       type: string
@@ -263,6 +267,8 @@ spec:
           value: "$(params.oci-container-repo):$(context.pipelineRun.name)"
         - name: cluster-access-secret-name
           value: kfg-$(context.pipelineRun.name)
+        - name: e2e-quay-auth-secret
+          value: "$(params.e2e-quay-auth-secret)"
       taskSpec:
         params:
           - name: git-url
@@ -273,10 +279,12 @@ spec:
             type: string
           - name: cluster-access-secret-name
             type: string
+          - name: e2e-quay-auth-secret
+            type: string
         volumes:
-          - name: konflux-ci-secrets-volume
+          - name: quay-auth-secret-volume
             secret:
-              secretName: konflux-e2e-secrets
+              secretName: $(params.e2e-quay-auth-secret)
           - name: konflux-infra-secrets-volume
             secret:
               secretName: konflux-test-infra
@@ -290,8 +298,8 @@ spec:
             securityContext:
               runAsUser: 0
             volumeMounts:
-              - name: konflux-ci-secrets-volume
-                mountPath: /usr/local/konflux-ci-secrets
+              - name: quay-auth-secret-volume
+                mountPath: /usr/local/quay-auth-secret
               - name: konflux-infra-secrets-volume
                 mountPath: /usr/local/konflux-test-infra
               - name: cluster-secret-volume
@@ -317,10 +325,8 @@ spec:
               #!/bin/bash
               set -euo pipefail
 
-              # Load and decode secrets (stored as base64 in konflux-e2e-secrets)
-              SECRETS="/usr/local/konflux-ci-secrets"
-              export QUAY_TOKEN="$(base64 -d < "${SECRETS}/quay-token")"
-              export RELEASE_CATALOG_TA_QUAY_TOKEN="$(base64 -d < "${SECRETS}/release-catalog-ta-quay-token")"
+              # Quay auth for the e2e tests for registry pull/push and trusted artifacts.
+              export QUAY_AUTH_TOKEN="$(< /usr/local/quay-auth-secret/.dockerconfigjson)"
 
               # Point the retry pipeline git resolver at this PR's repo and commit
               export RELEASE_SERVICE_OPERATOR_URL="${GIT_URL}"

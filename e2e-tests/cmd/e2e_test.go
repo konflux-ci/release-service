@@ -44,8 +44,7 @@ func init() {
 }
 
 var requiredEnvVars = []string{
-	"QUAY_TOKEN",
-	"RELEASE_CATALOG_TA_QUAY_TOKEN",
+	"QUAY_AUTH_TOKEN",
 }
 
 var _ = ginkgo.BeforeSuite(func() {
