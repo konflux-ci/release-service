@@ -1,9 +1,9 @@
 module github.com/konflux-ci/release-service
 
-go 1.26.7
+go 1.26.10
 
 require (
-	github.com/conforma/crds/api v0.1.51
+	github.com/conforma/crds/api v0.1.52
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/go-logr/logr v1.4.4
 	github.com/konflux-ci/application-api v0.0.0-20261101085949-41d2a0ab82ca
@@ -77,7 +77,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
-	github.com/openshift-pipelines/pipelines-as-code v0.46.0 // indirect
+	github.com/openshift-pipelines/pipelines-as-code v0.48.0 // indirect
 	github.com/peterbourgon/diskv v2.0.1+incompatible // indirect
 	github.com/pjbgf/sha1cd v0.7.0 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect

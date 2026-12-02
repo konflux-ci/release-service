@@ -32,7 +32,6 @@ const (
 // =============================================================================
 
 const (
-	RedhatAppstudioUserSecret            string = "hacbs-release-tests-token"                     // #nosec G101 -- not a credential, just a k8s Secret name
 	ReleaseCatalogTAQuaySecret           string = "release-catalog-trusted-artifacts-quay-secret" // #nosec G101
 	ReleasePipelineServiceAccountDefault string = "release-service-account"
 	PublicSecretNameAuth                 string = "cosign-public-key" // #nosec G101
