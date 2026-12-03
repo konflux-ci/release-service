@@ -218,6 +218,9 @@ func (a *adapter) EnsureManagedCollectorsPipelineIsProcessed() (controller.Opera
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	if deleted, err := a.failIfRecordedPipelineRunIsGone(pipelineRun, metadata.ManagedCollectorsPipelineType); deleted {
+		return controller.RequeueOnErrorOrContinue(err)
+	}
 
 	tenantRoleBinding, err := a.loader.GetRoleBindingFromReleaseStatusPipelineInfo(a.ctx, a.client, &a.release.Status.CollectorsProcessing.ManagedCollectorsProcessing, "tenant")
 	if err != nil && !errors.IsNotFound(err) && !stderrors.Is(err, loader.ErrInvalidRoleBindingRef) {
@@ -370,6 +373,9 @@ func (a *adapter) EnsureTenantCollectorsPipelineIsProcessed() (controller.Operat
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	if deleted, err := a.failIfRecordedPipelineRunIsGone(pipelineRun, metadata.TenantCollectorsPipelineType); deleted {
+		return controller.RequeueOnErrorOrContinue(err)
+	}
 
 	tenantRoleBinding, err := a.loader.GetRoleBindingFromReleaseStatusPipelineInfo(a.ctx, a.client, &a.release.Status.CollectorsProcessing.TenantCollectorsProcessing, "tenant")
 	if err != nil && !errors.IsNotFound(err) && !stderrors.Is(err, loader.ErrInvalidRoleBindingRef) {
@@ -498,6 +504,9 @@ func (a *adapter) EnsureTenantPipelineIsProcessed() (controller.OperationResult,
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	if deleted, err := a.failIfRecordedPipelineRunIsGone(pipelineRun, metadata.TenantPipelineType); deleted {
+		return controller.RequeueOnErrorOrContinue(err)
+	}
 
 	if pipelineRun == nil || !a.release.IsTenantPipelineProcessing() {
 		releasePlan, err := a.loader.GetReleasePlan(a.ctx, a.client, a.release)
@@ -558,6 +567,9 @@ func (a *adapter) EnsureManagedPipelineIsProcessed() (controller.OperationResult
 	pipelineRun, err := a.loader.GetReleasePipelineRunAttempt(a.ctx, a.client, a.release, a.release.GetManagedPipelineRetryCount())
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
+	}
+	if deleted, err := a.failIfRecordedPipelineRunIsGone(pipelineRun, metadata.ManagedPipelineType); deleted {
+		return controller.RequeueOnErrorOrContinue(err)
 	}
 
 	// Get RoleBinding from tenant namespace so the managed PipelineRun can access tenant resources.
@@ -634,6 +646,9 @@ func (a *adapter) EnsureFinalPipelineIsProcessed() (controller.OperationResult, 
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	if deleted, err := a.failIfRecordedPipelineRunIsGone(pipelineRun, metadata.FinalPipelineType); deleted {
+		return controller.RequeueOnErrorOrContinue(err)
+	}
 
 	if pipelineRun == nil || !a.release.IsFinalPipelineProcessing() {
 		releasePlan, err := a.loader.GetReleasePlan(a.ctx, a.client, a.release)
@@ -670,6 +685,90 @@ func (a *adapter) EnsureFinalPipelineIsProcessed() (controller.OperationResult, 
 	}
 
 	return controller.ContinueProcessing()
+}
+
+// ErrRecordedPipelineRunDeleted is logged when a PipelineRun referenced from Release status
+// can no longer be found.
+var ErrRecordedPipelineRunDeleted = stderrors.New("recorded PipelineRun was deleted before it completed")
+
+// failIfRecordedPipelineRunIsGone fails the Release when this phase already names a PipelineRun
+// and that PipelineRun can no longer be found. The bool tells the caller to return
+// RequeueOnErrorOrContinue with the error instead of creating one. A found PipelineRun, or an
+// empty reference, returns false. Managed retries are unchanged: a failed attempt returns before
+// this runs, and the replacement attempt has no PipelineRun reference until retryManagedPipeline
+// registers it.
+func (a *adapter) failIfRecordedPipelineRunIsGone(pipelineRun *tektonv1.PipelineRun, pipelineType metadata.PipelineType) (bool, error) {
+	recordedName := a.recordedPipelineRunName(pipelineType)
+	if pipelineRun != nil || recordedName == "" {
+		return false, nil
+	}
+
+	message := fmt.Sprintf("PipelineRun %s (%s) was deleted before it completed", recordedName, pipelineType)
+	a.logger.Error(ErrRecordedPipelineRunDeleted, "Failing Release because its PipelineRun no longer exists",
+		"PipelineRun", recordedName,
+		"PipelineType", pipelineType.String())
+
+	patch := client.MergeFrom(a.release.DeepCopy())
+	a.markPipelineProcessingFailed(pipelineType, message)
+	a.release.MarkReleaseFailed(message)
+
+	return true, a.client.Status().Patch(a.ctx, a.release, patch)
+}
+
+// recordedPipelineRunName returns the PipelineRun reference stored for the phase, or empty when
+// this phase has not created one yet.
+func (a *adapter) recordedPipelineRunName(pipelineType metadata.PipelineType) string {
+	switch pipelineType {
+	case metadata.TenantCollectorsPipelineType:
+		return a.release.Status.CollectorsProcessing.TenantCollectorsProcessing.PipelineRun
+	case metadata.ManagedCollectorsPipelineType:
+		return a.release.Status.CollectorsProcessing.ManagedCollectorsProcessing.PipelineRun
+	case metadata.TenantPipelineType:
+		return a.release.Status.TenantProcessing.PipelineRun
+	case metadata.ManagedPipelineType:
+		attempt := a.release.GetCurrentManagedPipelineAttempt()
+		if attempt == nil {
+			return ""
+		}
+		return attempt.PipelineRun
+	case metadata.FinalPipelineType:
+		return a.release.Status.FinalProcessing.PipelineRun
+	default:
+		return ""
+	}
+}
+
+// markPipelineProcessingFailed marks the given phase failed. When the phase is not yet marked
+// progressing, it is marked progressing first so the failure is recorded as a terminal state.
+func (a *adapter) markPipelineProcessingFailed(pipelineType metadata.PipelineType, message string) {
+	switch pipelineType {
+	case metadata.TenantCollectorsPipelineType:
+		if !a.release.IsTenantCollectorsPipelineProcessing() {
+			a.release.MarkTenantCollectorsPipelineProcessing()
+		}
+		a.release.MarkTenantCollectorsPipelineProcessingFailed(message)
+	case metadata.ManagedCollectorsPipelineType:
+		if !a.release.IsManagedCollectorsPipelineProcessing() {
+			a.release.MarkManagedCollectorsPipelineProcessing()
+		}
+		a.release.MarkManagedCollectorsPipelineProcessingFailed(message)
+	case metadata.TenantPipelineType:
+		if !a.release.IsTenantPipelineProcessing() {
+			a.release.MarkTenantPipelineProcessing()
+		}
+		a.release.MarkTenantPipelineProcessingFailed(message)
+	case metadata.ManagedPipelineType:
+		if !a.release.IsManagedPipelineProcessing() {
+			a.release.MarkManagedPipelineProcessing()
+		}
+		a.release.MarkCurrentManagedPipelineAttemptFailed(message, v1alpha1.AttemptFailureErrorReason, "", "", 0)
+		a.release.MarkManagedPipelineProcessingFailed(message)
+	case metadata.FinalPipelineType:
+		if !a.release.IsFinalPipelineProcessing() {
+			a.release.MarkFinalPipelineProcessing()
+		}
+		a.release.MarkFinalPipelineProcessingFailed(message)
+	}
 }
 
 // EnsureApplicationMetadataIsSet is an operation that will ensure that all annotations and labels from the
