@@ -22,7 +22,7 @@ require (
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v11.0.0+incompatible
-	knative.dev/pkg v0.0.0-20261123011003-3a0c08ddeaa2
+	knative.dev/pkg v0.0.0-20261130212613-b55b570322fe
 	sigs.k8s.io/controller-runtime v0.25.3
 )
 
