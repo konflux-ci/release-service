@@ -23,7 +23,7 @@ jobs:
           ref: ${{ github.sha }}
       - name: Run Gosec Security Scanner
         id: gosec
-        uses: securego/gosec@d33c626dee2cdb3ecf02a6944cd2c48b98ac4abb # master
+        uses: securego/gosec@f9d10b5c8edb2590a10683c8d1e72520491621aa # master
         with:
           args: -exclude-generated ./...
         env:
@@ -31,7 +31,7 @@ jobs:
         continue-on-error: true
       - name: Run Gosec Security Scanner - save SARIF
         id: gosec-sarif
-        uses: securego/gosec@d33c626dee2cdb3ecf02a6944cd2c48b98ac4abb # master
+        uses: securego/gosec@f9d10b5c8edb2590a10683c8d1e72520491621aa # master
         with:
           # we let the report trigger a failure using the GitHub Security features.
           args: -exclude-generated -fmt sarif -out results.sarif ./...
