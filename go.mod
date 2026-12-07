@@ -9,7 +9,7 @@ require (
 	github.com/konflux-ci/application-api v0.0.0-20261101085949-41d2a0ab82ca
 	github.com/konflux-ci/coverport/instrumentation/go v0.0.0-20261120164020-96782a26f0d7
 	github.com/konflux-ci/integration-service v0.0.0-20260908121035-278281fdf582
-	github.com/konflux-ci/operator-toolkit v0.0.0-20260921214948-0f252ff98994
+	github.com/konflux-ci/operator-toolkit v0.0.0-20261202190329-2acba9501825
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/operator-framework/operator-lib v0.19.0
