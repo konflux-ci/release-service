@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Label PR using shared action
-        uses: konflux-ci/release-service-automations/pr-ai-labeler@6cbfd4defb9fe4e11d8cf1eef4db61205abfb3e2  # main
+        uses: konflux-ci/release-service-automations/pr-ai-labeler@fbc41e31acef05702601e956bebcf5e2d34e0767  # main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
