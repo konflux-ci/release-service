@@ -218,6 +218,11 @@ func (a *adapter) EnsureManagedCollectorsPipelineIsProcessed() (controller.Opera
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	// The phase is already processing but its PipelineRun cannot be found, so fail the Release
+	// instead of creating another one.
+	if pipelineRun == nil && a.release.IsManagedCollectorsPipelineProcessing() {
+		return failMissingPipelineRun(a.ctx, a.client, a.release, metadata.ManagedCollectorsPipelineType, a.release.MarkManagedCollectorsPipelineProcessingFailed)
+	}
 
 	tenantRoleBinding, err := a.loader.GetRoleBindingFromReleaseStatusPipelineInfo(a.ctx, a.client, &a.release.Status.CollectorsProcessing.ManagedCollectorsProcessing, "tenant")
 	if err != nil && !errors.IsNotFound(err) && !stderrors.Is(err, loader.ErrInvalidRoleBindingRef) {
@@ -370,6 +375,9 @@ func (a *adapter) EnsureTenantCollectorsPipelineIsProcessed() (controller.Operat
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	if pipelineRun == nil && a.release.IsTenantCollectorsPipelineProcessing() {
+		return failMissingPipelineRun(a.ctx, a.client, a.release, metadata.TenantCollectorsPipelineType, a.release.MarkTenantCollectorsPipelineProcessingFailed)
+	}
 
 	tenantRoleBinding, err := a.loader.GetRoleBindingFromReleaseStatusPipelineInfo(a.ctx, a.client, &a.release.Status.CollectorsProcessing.TenantCollectorsProcessing, "tenant")
 	if err != nil && !errors.IsNotFound(err) && !stderrors.Is(err, loader.ErrInvalidRoleBindingRef) {
@@ -498,6 +506,9 @@ func (a *adapter) EnsureTenantPipelineIsProcessed() (controller.OperationResult,
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
 	}
+	if pipelineRun == nil && a.release.IsTenantPipelineProcessing() {
+		return failMissingPipelineRun(a.ctx, a.client, a.release, metadata.TenantPipelineType, a.release.MarkTenantPipelineProcessingFailed)
+	}
 
 	if pipelineRun == nil || !a.release.IsTenantPipelineProcessing() {
 		releasePlan, err := a.loader.GetReleasePlan(a.ctx, a.client, a.release)
@@ -558,6 +569,12 @@ func (a *adapter) EnsureManagedPipelineIsProcessed() (controller.OperationResult
 	pipelineRun, err := a.loader.GetReleasePipelineRunAttempt(a.ctx, a.client, a.release, a.release.GetManagedPipelineRetryCount())
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
+	}
+	if pipelineRun == nil && a.release.IsManagedPipelineProcessing() {
+		return failMissingPipelineRun(a.ctx, a.client, a.release, metadata.ManagedPipelineType, func(message string) {
+			a.release.MarkCurrentManagedPipelineAttemptFailed(message, v1alpha1.AttemptFailureErrorReason, "", "", 0)
+			a.release.MarkManagedPipelineProcessingFailed(message)
+		})
 	}
 
 	// Get RoleBinding from tenant namespace so the managed PipelineRun can access tenant resources.
@@ -633,6 +650,9 @@ func (a *adapter) EnsureFinalPipelineIsProcessed() (controller.OperationResult, 
 	pipelineRun, err := a.loader.GetReleasePipelineRun(a.ctx, a.client, a.release, metadata.FinalPipelineType)
 	if err != nil && !errors.IsNotFound(err) {
 		return controller.RequeueWithError(err)
+	}
+	if pipelineRun == nil && a.release.IsFinalPipelineProcessing() {
+		return failMissingPipelineRun(a.ctx, a.client, a.release, metadata.FinalPipelineType, a.release.MarkFinalPipelineProcessingFailed)
 	}
 
 	if pipelineRun == nil || !a.release.IsFinalPipelineProcessing() {

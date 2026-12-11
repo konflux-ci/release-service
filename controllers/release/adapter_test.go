@@ -76,6 +76,23 @@ func (c *createErrorClient) Create(ctx context.Context, obj ctrlclient.Object, o
 	return c.Client.Create(ctx, obj, opts...)
 }
 
+// statusPatchErrorClient fails status patches and delegates every other call.
+type statusPatchErrorClient struct {
+	ctrlclient.Client
+}
+
+func (c *statusPatchErrorClient) Status() ctrlclient.SubResourceWriter {
+	return &statusPatchErrorWriter{SubResourceWriter: c.Client.Status()}
+}
+
+type statusPatchErrorWriter struct {
+	ctrlclient.SubResourceWriter
+}
+
+func (w *statusPatchErrorWriter) Patch(ctx context.Context, obj ctrlclient.Object, patch ctrlclient.Patch, opts ...ctrlclient.SubResourcePatchOption) error {
+	return fmt.Errorf("status patch failed")
+}
+
 // createAfterNErrorClient wraps a client.Client and allows exactly successCount Create calls to
 // succeed before returning createErr on all subsequent calls. Used to simulate failures at
 // specific points in a sequence of creates (e.g. the 2nd or 3rd RoleBinding creation).
@@ -113,6 +130,29 @@ func (e *recordingExporter) Spans() []sdktrace.ReadOnlySpan {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]sdktrace.ReadOnlySpan(nil), e.spans...)
+}
+
+func expectDeletedPipelineRunStopsRelease(adapter *adapter, phaseCondition string) {
+	Expect(adapter.release.IsFailed()).To(BeTrue())
+	Expect(adapter.release.HasReleaseFinished()).To(BeTrue())
+
+	phase := apimeta.FindStatusCondition(adapter.release.Status.Conditions, phaseCondition)
+	Expect(phase).NotTo(BeNil())
+	Expect(phase.Status).To(Equal(metav1.ConditionFalse))
+	Expect(phase.Reason).To(Equal("Failed"))
+	Expect(phase.Message).To(ContainSubstring("PipelineRun not found while the Release was being processed"))
+
+	released := apimeta.FindStatusCondition(adapter.release.Status.Conditions, "Released")
+	Expect(released).NotTo(BeNil())
+	Expect(released.Status).To(Equal(metav1.ConditionFalse))
+	Expect(released.Reason).To(Equal("Failed"))
+	Expect(released.Message).To(ContainSubstring("PipelineRun not found"))
+}
+
+func expectNoReleasePipelineRun(adapter *adapter, pipelineType metadata.PipelineType) {
+	pipelineRun, err := adapter.loader.GetReleasePipelineRun(adapter.ctx, adapter.client, adapter.release, pipelineType)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(pipelineRun).To(BeNil())
 }
 
 var _ = Describe("Release adapter", Ordered, func() {
@@ -220,6 +260,31 @@ var _ = Describe("Release adapter", Ordered, func() {
 	When("newAdapter is called", func() {
 		It("creates and return a new adapter", func() {
 			Expect(reflect.TypeOf(newAdapter(ctx, k8sClient, nil, loader.NewLoader(), &ctrl.Log))).To(Equal(reflect.TypeOf(&adapter{})))
+		})
+	})
+
+	When("a processing phase no longer has its PipelineRun", func() {
+		var adapter *adapter
+
+		BeforeEach(func() {
+			adapter = createReleaseAndAdapter()
+		})
+
+		AfterEach(func() {
+			_ = adapter.client.Delete(ctx, adapter.release)
+		})
+
+		It("requeues when the failure status cannot be saved", func() {
+			adapter.client = &statusPatchErrorClient{Client: k8sClient}
+			adapter.release.MarkReleasing("")
+			adapter.release.MarkManagedCollectorsPipelineProcessingSkipped()
+			adapter.release.MarkTenantPipelineProcessing()
+
+			result, err := adapter.EnsureTenantPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("status patch failed")))
+			Expect(adapter.release.IsFailed()).To(BeTrue())
+			expectNoReleasePipelineRun(adapter, metadata.TenantPipelineType)
 		})
 	})
 
@@ -539,6 +604,26 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(adapter.release.IsFinalPipelineProcessing()).To(BeFalse())
 		})
 
+		It("should fail the Release when the recorded final PipelineRun has been deleted", func() {
+			const pipelineRunName = "default/deleted-final-pr"
+			adapter.release.MarkReleasing("")
+			adapter.release.MarkManagedPipelineProcessingSkipped()
+			adapter.release.MarkFinalPipelineProcessing()
+			adapter.release.Status.FinalProcessing.PipelineRun = pipelineRunName
+
+			result, err := adapter.EnsureFinalPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(adapter.release.HasFinalPipelineProcessingFinished()).To(BeTrue())
+			expectDeletedPipelineRunStopsRelease(adapter, "FinalPipelineProcessed")
+			expectNoReleasePipelineRun(adapter, metadata.FinalPipelineType)
+
+			result, err = adapter.EnsureFinalPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			expectNoReleasePipelineRun(adapter, metadata.FinalPipelineType)
+		})
+
 		It("should continue and mark final processing as skipped if the ReleasePlan has no Final Pipeline set", func() {
 			newReleasePlan := releasePlan.DeepCopy()
 			newReleasePlan.Spec.FinalPipeline = nil
@@ -753,6 +838,25 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(result.RequeueRequest && !result.CancelRequest).To(BeTrue())
 			Expect(err).To(HaveOccurred())
 			Expect(adapter.release.IsManagedCollectorsPipelineProcessing()).To(BeFalse())
+		})
+
+		It("should fail the Release when the recorded managed collectors PipelineRun has been deleted", func() {
+			const pipelineRunName = "default/deleted-managed-collectors-pr"
+			adapter.release.MarkTenantCollectorsPipelineProcessingSkipped()
+			adapter.release.MarkManagedCollectorsPipelineProcessing()
+			adapter.release.Status.CollectorsProcessing.ManagedCollectorsProcessing.PipelineRun = pipelineRunName
+
+			result, err := adapter.EnsureManagedCollectorsPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(adapter.release.HasManagedCollectorsPipelineProcessingFinished()).To(BeTrue())
+			expectDeletedPipelineRunStopsRelease(adapter, "ManagedCollectorsPipelineProcessed")
+			expectNoReleasePipelineRun(adapter, metadata.ManagedCollectorsPipelineType)
+
+			result, err = adapter.EnsureManagedCollectorsPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			expectNoReleasePipelineRun(adapter, metadata.ManagedCollectorsPipelineType)
 		})
 
 		It("should continue and mark managed collectors processing as skipped if the ReleasePlanAdmission has no collectors defined", func() {
@@ -1275,6 +1379,51 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(adapter.release.IsManagedPipelineProcessing()).To(BeFalse())
 		})
 
+		It("should fail the Release when the recorded managed PipelineRun has been deleted", func() {
+			const pipelineRunName = "default/deleted-managed-pr"
+			adapter.release.MarkTenantPipelineProcessingSkipped()
+			adapter.release.Status.ManagedPipelineAttempts = []v1alpha1.PipelineAttempt{{
+				PipelineRun: pipelineRunName,
+			}}
+			adapter.release.MarkCurrentManagedPipelineAttemptProcessing()
+
+			result, err := adapter.EnsureManagedPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(adapter.release.HasManagedPipelineProcessingFinished()).To(BeTrue())
+			Expect(adapter.release.IsCurrentManagedPipelineAttemptFailed()).To(BeTrue())
+			Expect(adapter.release.GetCurrentManagedPipelineAttempt().FailureReason).To(Equal(v1alpha1.AttemptFailureErrorReason))
+			expectDeletedPipelineRunStopsRelease(adapter, "ManagedPipelineProcessed")
+
+			pipelineRun, getErr := adapter.loader.GetReleasePipelineRunAttempt(adapter.ctx, adapter.client, adapter.release, 0)
+			Expect(getErr).NotTo(HaveOccurred())
+			Expect(pipelineRun).To(BeNil())
+
+			result, err = adapter.EnsureManagedPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			pipelineRun, getErr = adapter.loader.GetReleasePipelineRunAttempt(adapter.ctx, adapter.client, adapter.release, 0)
+			Expect(getErr).NotTo(HaveOccurred())
+			Expect(pipelineRun).To(BeNil())
+		})
+
+		It("should leave a failed managed attempt available for retry when its PipelineRun is gone", func() {
+			adapter.release.MarkTenantPipelineProcessingSkipped()
+			adapter.release.Status.ManagedPipelineAttempts = []v1alpha1.PipelineAttempt{{
+				PipelineRun:   "default/failed-managed-pr",
+				Status:        v1alpha1.AttemptFailedReason,
+				FailureReason: v1alpha1.AttemptFailureOOMKillReason,
+			}}
+			adapter.release.MarkManagedPipelineProcessing()
+
+			result, err := adapter.EnsureManagedPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(adapter.release.IsFailed()).To(BeFalse())
+			Expect(adapter.release.HasManagedPipelineProcessingFinished()).To(BeFalse())
+			Expect(adapter.release.GetCurrentManagedPipelineAttempt().FailureReason).To(Equal(v1alpha1.AttemptFailureOOMKillReason))
+		})
+
 		It("should mark the Managed Pipeline Processing as Skipped if the ReleasePlanAdmission isn't found", func() {
 			adapter.ctx = toolkit.GetMockedContext(ctx, []toolkit.MockData{
 				{
@@ -1704,6 +1853,25 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(result.RequeueRequest && !result.CancelRequest).To(BeTrue())
 			Expect(err).To(HaveOccurred())
 			Expect(adapter.release.IsTenantCollectorsPipelineProcessing()).To(BeFalse())
+		})
+
+		It("should fail the Release when the recorded tenant collectors PipelineRun has been deleted", func() {
+			const pipelineRunName = "default/deleted-tenant-collectors-pr"
+			adapter.release.MarkReleasing("")
+			adapter.release.MarkTenantCollectorsPipelineProcessing()
+			adapter.release.Status.CollectorsProcessing.TenantCollectorsProcessing.PipelineRun = pipelineRunName
+
+			result, err := adapter.EnsureTenantCollectorsPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(adapter.release.HasTenantCollectorsPipelineProcessingFinished()).To(BeTrue())
+			expectDeletedPipelineRunStopsRelease(adapter, "TenantCollectorsPipelineProcessed")
+			expectNoReleasePipelineRun(adapter, metadata.TenantCollectorsPipelineType)
+
+			result, err = adapter.EnsureTenantCollectorsPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			expectNoReleasePipelineRun(adapter, metadata.TenantCollectorsPipelineType)
 		})
 
 		It("should continue and mark tenant collectors processing as skipped if the ReleasePlan has no collectors defined", func() {
@@ -2170,6 +2338,25 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(result.RequeueRequest && !result.CancelRequest).To(BeTrue())
 			Expect(err).To(HaveOccurred())
 			Expect(adapter.release.IsTenantPipelineProcessing()).To(BeFalse())
+		})
+
+		It("should fail the Release when the recorded tenant PipelineRun has been deleted", func() {
+			const pipelineRunName = "default/deleted-tenant-pr"
+			adapter.release.MarkManagedCollectorsPipelineProcessingSkipped()
+			adapter.release.MarkTenantPipelineProcessing()
+			adapter.release.Status.TenantProcessing.PipelineRun = pipelineRunName
+
+			result, err := adapter.EnsureTenantPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(adapter.release.HasTenantPipelineProcessingFinished()).To(BeTrue())
+			expectDeletedPipelineRunStopsRelease(adapter, "TenantPipelineProcessed")
+			expectNoReleasePipelineRun(adapter, metadata.TenantPipelineType)
+
+			result, err = adapter.EnsureTenantPipelineIsProcessed()
+			Expect(!result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+			Expect(err).NotTo(HaveOccurred())
+			expectNoReleasePipelineRun(adapter, metadata.TenantPipelineType)
 		})
 
 		It("should continue and mark tenant processing as skipped if the ReleasePlan has no Tenant Pipeline set", func() {
