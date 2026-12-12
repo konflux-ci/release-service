@@ -2479,6 +2479,42 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(adapter.release.HasReleaseFinished()).To(BeFalse())
 		})
 
+		When("using the actual validation sequence with a missing Snapshot", func() {
+			BeforeEach(func() {
+				adapter.ctx = toolkit.GetMockedContext(ctx, []toolkit.MockData{
+					{
+						ContextKey: loader.ReleasePlanAdmissionContextKey,
+						Resource:   releasePlanAdmission,
+					},
+					{
+						ContextKey: loader.SnapshotContextKey,
+						Err:        errors.NewNotFound(schema.GroupResource{}, ""),
+					},
+					{
+						ContextKey: loader.ProcessingResourcesContextKey,
+						Err:        errors.NewNotFound(schema.GroupResource{}, ""),
+					},
+				})
+			})
+
+			It("requeues instead of failing within the grace period", func() {
+				result, err := adapter.EnsureReleaseIsValid()
+				Expect(result.RequeueRequest && !result.CancelRequest).To(BeTrue())
+				Expect(errors.IsNotFound(err)).To(BeTrue())
+				Expect(adapter.release.HasReleaseFinished()).To(BeFalse())
+			})
+
+			It("fails permanently after the grace period", func() {
+				adapter.release.SetCreationTimestamp(metav1.Time{Time: time.Now().Add(-10 * time.Minute)})
+
+				result, err := adapter.EnsureReleaseIsValid()
+				Expect(result.RequeueRequest).To(BeFalse())
+				Expect(err).NotTo(HaveOccurred())
+				Expect(adapter.release.IsValid()).To(BeFalse())
+				Expect(adapter.release.HasReleaseFinished()).To(BeTrue())
+			})
+		})
+
 		It("does not clear the release status", func() {
 			adapter.validations = []controller.ValidationFunction{}
 
@@ -6921,7 +6957,22 @@ var _ = Describe("Release adapter", Ordered, func() {
 			Expect(result.Err).NotTo(HaveOccurred())
 		})
 
-		It("returns invalid if the Snapshot is not found", func() {
+		It("returns error if Snapshot is not found within grace period", func() {
+			adapter.ctx = toolkit.GetMockedContext(ctx, []toolkit.MockData{
+				{
+					ContextKey: loader.SnapshotContextKey,
+					Err:        errors.NewNotFound(schema.GroupResource{}, ""),
+				},
+			})
+
+			result := adapter.validateApplication()
+			Expect(result.Valid).To(BeFalse())
+			Expect(result.Err).To(HaveOccurred())
+			Expect(errors.IsNotFound(result.Err)).To(BeTrue())
+		})
+
+		It("returns invalid if Snapshot is not found after grace period", func() {
+			adapter.release.SetCreationTimestamp(metav1.Time{Time: time.Now().Add(-10 * time.Minute)})
 			adapter.ctx = toolkit.GetMockedContext(ctx, []toolkit.MockData{
 				{
 					ContextKey: loader.SnapshotContextKey,
