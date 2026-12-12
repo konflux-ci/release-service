@@ -3,7 +3,7 @@ module github.com/konflux-ci/release-service
 go 1.26.10
 
 require (
-	github.com/conforma/crds/api v0.1.52
+	github.com/conforma/crds/api v0.1.53
 	github.com/go-git/go-git/v5 v5.19.4
 	github.com/go-logr/logr v1.4.4
 	github.com/konflux-ci/application-api v0.0.0-20261203143105-e55fcb8b5b78
