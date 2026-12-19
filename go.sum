@@ -191,8 +191,10 @@ github.com/konflux-ci/application-api v0.0.0-20261203143105-e55fcb8b5b78 h1:m9J/
 github.com/konflux-ci/application-api v0.0.0-20261203143105-e55fcb8b5b78/go.mod h1:948Z+a1IbfRT0RtoHzWWSN9YEucSbMJTHaMhz7dVICc=
 github.com/konflux-ci/coverport/instrumentation/go v0.0.0-20261201141127-cb8a794b8f9b h1:W4uySSaYmhxllaQfOhnu4nbrL/yXWu6ONLb2QicM3cM=
 github.com/konflux-ci/coverport/instrumentation/go v0.0.0-20261201141127-cb8a794b8f9b/go.mod h1:i6BCROSU0M/Fk4QhzBbnY4R6JVq0hU7jlUSSxjd8dD4=
-github.com/konflux-ci/integration-service v0.0.0-20260908121035-278281fdf582 h1:Mns75Gog894C8WQ9HlonVCqQN9spOBZUprd/jP4v4io=
-github.com/konflux-ci/integration-service v0.0.0-20260908121035-278281fdf582/go.mod h1:WloJMYPvLGvkNdLu8Xd3nrQPFA4uo7V0TfT4r9gCHmg=
+github.com/konflux-ci/image-controller v0.0.0-20241128141349-9986c9955e05 h1:5Xawkybl99uEiXhkdkxWtHDWitgnf+kAjpNVTanVGRE=
+github.com/konflux-ci/image-controller v0.0.0-20241128141349-9986c9955e05/go.mod h1:a/94a7ohVwjq6/MayAi15Ylcahl+zzkAzVeVFak/PUQ=
+github.com/konflux-ci/integration-service v0.0.0-20261210131941-604d1424ea7b h1:goLMAK/JhuoQGdLVBre0GsJovGT2d+5pMJ+SZXMiay8=
+github.com/konflux-ci/integration-service v0.0.0-20261210131941-604d1424ea7b/go.mod h1:e0rTh4eq0KTC+edcwMaQgBN4icEbOwU38rYiSVDd/Nc=
 github.com/konflux-ci/operator-toolkit v0.0.0-20261202190329-2acba9501825 h1:dx6kcf6cBy9Yub9hzoXPLo899qU4yf1DqdWoXLGyGmA=
 github.com/konflux-ci/operator-toolkit v0.0.0-20261202190329-2acba9501825/go.mod h1:pSxVvl3jAjQQG352j9gsxOegTQeY+1SGbVyEXj/PRDQ=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
