@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Assign reviewers using shared action
-        uses: konflux-ci/release-service-automations/pr-assigner@fbc41e31acef05702601e956bebcf5e2d34e0767 # main
+        uses: konflux-ci/release-service-automations/pr-assigner@4b91108515c9c7dbe915eb77d115980b8ec675b1 # main
         with:
           event-type: ${{ github.event.action }}
           pr-number: ${{ github.event.pull_request.number }}
