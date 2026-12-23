@@ -38,10 +38,9 @@ type Webhook struct {
 func (w *Webhook) Default(ctx context.Context, releasePlan *v1alpha1.ReleasePlan) error {
 	if _, found := releasePlan.GetLabels()[metadata.AutoReleaseLabel]; !found {
 		if releasePlan.Labels == nil {
-			releasePlan.Labels = map[string]string{
-				metadata.AutoReleaseLabel: "true",
-			}
+			releasePlan.Labels = map[string]string{}
 		}
+		releasePlan.Labels[metadata.AutoReleaseLabel] = "true"
 	}
 
 	return nil
