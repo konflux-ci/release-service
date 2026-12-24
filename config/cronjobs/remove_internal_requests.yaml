@@ -59,7 +59,7 @@ spec:
                   export -f deleteAndLog
                   xargs -a ${INTERNAL_REQUESTS_FILE} -i -P ${MAX_PROCS} bash -c 'deleteAndLog "{}"'
               imagePullPolicy: IfNotPresent
-              image: quay.io/konflux-ci/release-service-utils@sha256:0b74f74f96d29947eedf3aa07476f6d1cb723bbed943b1c426323ef8bc1ab9f3
+              image: quay.io/konflux-ci/release-service-utils@sha256:86bc33dbbd950e8752f5fb83ebc80369c69fe69c758008399123c3e91058c47c
               volumeMounts:
                 - mountPath: /var/tmp
                   name: temp-directory
