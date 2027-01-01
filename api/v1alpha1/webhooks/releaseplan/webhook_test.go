@@ -71,6 +71,23 @@ var _ = Describe("ReleasePlan webhook", func() {
 		})
 	})
 
+	When("a ReleasePlan is created with other labels but without the auto-release label", func() {
+		It("should keep the existing labels and add auto-release set to true", func() {
+			releasePlan.Labels = map[string]string{"foo": "bar"}
+			Expect(k8sClient.Create(ctx, releasePlan)).Should(Succeed())
+			Eventually(func() (map[string]string, error) {
+				err := k8sClient.Get(ctx, types.NamespacedName{
+					Name:      releasePlan.Name,
+					Namespace: releasePlan.Namespace,
+				}, releasePlan)
+				return releasePlan.GetLabels(), err
+			}, timeout).Should(And(
+				HaveKeyWithValue("foo", "bar"),
+				HaveKeyWithValue(metadata.AutoReleaseLabel, "true"),
+			))
+		})
+	})
+
 	When("a ReleasePlan is created with an auto-release label value", func() {
 		It("shouldn't be modified", func() {
 			// Using value "true"
